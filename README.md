@@ -53,12 +53,11 @@ The hybrid retriever was built and evaluated as a genuine attempt to improve ret
 
 ## Tech stack
 
-- **Agents / RAG**: LangGraph, LangChain, ChromaDB, Gemini (`langchain-google-genai`), NVIDIA embeddings, BM25 + reranking (evaluated, see above)
+- **Agents / RAG**: LangGraph, LangChain, ChromaDB, NVIDIA NIM (Nemotron agents + embeddings), Gemini (baseline QA), BM25 + reranking (evaluated, see above)
 - **Backend**: FastAPI, PostgreSQL (SQLAlchemy + Alembic), Redis + RQ (background job queue), Firebase Auth
 - **Frontend**: React 19, TypeScript, Vite, Tailwind CSS, Framer Motion
 - **Observability**: OpenTelemetry, Prometheus, structured JSON logging
-- **Interop**: MCP servers for retrieval/policy/circular access
-- **CI**: GitHub Actions — frontend lint + build, backend syntax check + tests, on every push
+- **Interop**: MCP server exposing retrieval and circular-diff tools
 
 ## Running locally
 
@@ -108,6 +107,6 @@ backend/app/
   retrieval/     # retriever(s), incl. the evaluated hybrid variant
 frontend/src/    # React app (marketing site + product)
 evals/           # golden set + eval run results
-mcp_servers/     # MCP servers for retrieval/policy/circular access
+mcp_servers/     # MCP server exposing retrieval and circular-diff tools
 docs/            # architecture decisions, threat model
 ```

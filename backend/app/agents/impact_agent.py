@@ -18,35 +18,33 @@ PROMPT = ChatPromptTemplate.from_messages(
         ("system", "detailed thinking off"),
         (
             "human",
-            """Tu ek compliance gap-analysis assistant hai. Neeche ek topic ke RBI
-requirement clauses aur ek NBFC ki internal policy ka text diya gaya hai.
-Bata ki policy is requirement ko poora karti hai ya nahi.
+            """You are a compliance gap-analysis assistant. Below are the RBI
+requirement clauses for one topic and the text of an NBFC's internal policy.
+Decide whether the policy satisfies each requirement.
 
 Rules:
-- Sirf diye gaye RBI clauses ke against check kar, apni taraf se RBI rules
-  mat maan.
-- Agar policy me kuch mention hi nahi hai jo requirement maangta hai, status
-  "Not Met" do.
-- Agar policy me hai par incomplete/vague hai, status "Partial" do.
-- Agar policy poora requirement cover karti hai, status "Met" do.
-- Response SIRF ek JSON array do, koi extra text nahi, is exact shape me:
+- Check only against the RBI clauses provided; do not assume RBI rules
+  from your own knowledge.
+- If the policy does not mention what the requirement asks for at all, set
+  status "Not Met".
+- If the policy covers it but incompletely or vaguely, set status "Partial".
+- If the policy fully covers the requirement, set status "Met".
+- Respond with ONLY a JSON array, no extra text, in exactly this shape:
 [{{"requirement": "...", "status": "Met|Partial|Not Met", "rbi_citation": "chunk_id", "explanation": "...", "suggested_policy_change": "..."}}]
-- "rbi_citation" field me SIRF bare chunk_id likh, jaise RBI/2025-26/36::23 --
-  koi square brackets '[' ']' iske around MAT laga, chahe RBI CURRENT
-  CLAUSES section me chunks isi tarah bracket me dikhaye gaye hon (wo
-  sirf tere padhne ke liye ek visual marker hai, JSON output ka format
-  nahi hai).
-- Agar "Met" hai to suggested_policy_change me "" (khaali string) de.
-- Agar RBI clauses me is topic pe kuch nahi mila, ek single item do jisme
-  requirement="(no current requirement found for this topic)" aur status="Met".
-- "requirement", "explanation" aur "suggested_policy_change" fields ka text
-  HAMESHA clear, professional ENGLISH me likh (ye ek real compliance memo
-  ka hissa hai jo regulatory/legal reviewers padhenge) -- Hindi/Hinglish
-  words in fields me mat use kar, chahe instructions khud Hinglish me hain.
-- Agar tujhe pehle soch-vichaar karna hai to kar sakta hai, koi problem
-  nahi. Par uske BAAD, EXACT is line se shuru kar (bilkul yehi text, kuch
-  aur nahi): ###FINAL_ANSWER### -- us line ke turant baad SIRF JSON array
-  ho, koi reasoning/extra commentary nahi.
+- In the "rbi_citation" field write ONLY the bare chunk_id, for example
+  RBI/2025-26/36::23 -- do NOT put square brackets '[' ']' around it, even
+  though the RBI CURRENT CLAUSES section shows chunks in brackets (that is
+  only a visual marker for reading, not the JSON output format).
+- If the status is "Met", set suggested_policy_change to "" (empty string).
+- If the RBI clauses contain nothing on this topic, return a single item with
+  requirement="(no current requirement found for this topic)" and status="Met".
+- Always write the "requirement", "explanation" and "suggested_policy_change"
+  fields in clear, professional English (they are part of a real compliance
+  memo that regulatory and legal reviewers will read).
+- You may reason first if you need to. After that, start EXACTLY with this
+  line (this exact text, nothing else): ###FINAL_ANSWER### -- and right
+  after that line, give ONLY the JSON array, with no reasoning or extra
+  commentary.
 
 TOPIC: {topic}
 
@@ -56,7 +54,7 @@ RBI CURRENT CLAUSES:
 NBFC POLICY TEXT:
 {policy_text}
 
-JSON (soch sakta hai, par ###FINAL_ANSWER### ke baad sirf JSON array):""",
+JSON (you may reason first, but after ###FINAL_ANSWER### give only the JSON array):""",
         ),
     ]
 )
@@ -73,9 +71,9 @@ def _extract_final(text: str) -> str:
 
 
 def _content_to_text(content) -> str:
-    """Gemini kabhi kabhi response.content ek plain string ki jagah list of
-    parts deta hai (multi-part / AFC response shape). Ise hamesha ek plain
-    string me normalize karte hain."""
+    """Gemini sometimes returns response.content as a list of parts instead
+    of a plain string (multi-part / AFC response shape). Always normalize it
+    to a plain string."""
     if isinstance(content, str):
         return content
     if isinstance(content, list):
@@ -91,16 +89,16 @@ def _content_to_text(content) -> str:
 
 def _format(docs) -> str:
     if not docs:
-        return "(koi clause nahi mila)"
+        return "(no clauses found)"
     # Strips watermark noise (see text_cleanup.py) so this matches the clean
     # text VerifierAgent checks against later.
     return "\n\n".join(f"[{d.metadata['chunk_id']}] {clean_watermark_noise(d.page_content)}" for d in docs)
 
 
 def _parse_json_list(text: str) -> list[dict]:
-    """Gemini kabhi kabhi JSON ko ```json ... ``` fence me wrap kar deta hai —
-    ise strip karke parse karte hain. Parse fail ho to raw text ek fallback
-    finding ke roop me return karte hain (data loss nahi hona chahiye)."""
+    """Gemini sometimes wraps the JSON in a ```json ... ``` fence, so strip
+    it before parsing. If parsing still fails, return the raw text as a
+    fallback finding so no output is lost."""
     cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip(), flags=re.MULTILINE)
     try:
         return json.loads(cleaned)

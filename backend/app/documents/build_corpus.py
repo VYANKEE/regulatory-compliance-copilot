@@ -1,9 +1,8 @@
 """
-Pura document pipeline: sab PDFs -> parse -> chunk -> metadata attach -> JSONL.
+Full document pipeline: all PDFs -> parse -> chunk -> attach metadata -> JSONL.
 
-Important concept: ye pipeline ka "runner" hai. Iska output
-(data/processed/chunks.jsonl) hi Phase 3 me embed karke vector DB me jaayega —
-is se pehle koi retrieval nahi ho sakti.
+This is the pipeline runner. Its output (data/processed/chunks.jsonl) is what
+gets embedded into the vector store; no retrieval is possible before it runs.
 """
 
 import json
@@ -28,12 +27,11 @@ def build():
             seen_ids: dict[str, int] = {}
             for i, c in enumerate(chunks):
                 base_id = f"{meta['circular_ref']}::{c['para_no'] or i}"
-                # Same para_no kabhi kabhi ek document me dobara aata hai (jaise
-                # end me "repealed circulars" ki annex table, jisme numbering
-                # phir se 1, 2, 3... se shuru hoti hai) - asli clause wala
-                # PEHLA occurrence apna clean id rakhta hai, baad wale
-                # occurrences ko unique suffix milta hai taaki Chroma me
-                # DuplicateIDError na aaye.
+                # The same para_no sometimes appears twice in one document (e.g.
+                # the "repealed circulars" annex table at the end, whose
+                # numbering restarts at 1, 2, 3...). The FIRST occurrence (the
+                # real clause) keeps the clean id; later occurrences get a
+                # unique suffix so Chroma does not raise DuplicateIDError.
                 if base_id in seen_ids:
                     seen_ids[base_id] += 1
                     chunk_id = f"{base_id}-dup{seen_ids[base_id]}"

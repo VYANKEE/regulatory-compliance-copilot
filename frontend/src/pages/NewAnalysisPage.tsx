@@ -6,11 +6,10 @@ import { MagneticButton } from '../components/marketing/MagneticButton'
 import { Reveal } from '../components/marketing/Reveal'
 import { AgentPipeline, type AgentRunState } from '../components/marketing/AgentPipeline'
 
-// Abhi corpus me sirf ek "current" circular hai (baaki 3 repealed hain,
-// diff/impact ke liye reference ke taur pe use hote hain) -- dropdown me
-// wahi default hai, par free-text override allow hai future circulars ke
-// liye (naya circular corpus me add hone pe koi frontend change nahi
-// chahiye).
+// The corpus currently has one "current" circular (the other 3 are repealed
+// and used as references for diff/impact). It is the dropdown default, but a
+// free-text override is allowed for future circulars (adding a new circular
+// to the corpus needs no frontend change).
 const KNOWN_CIRCULARS = ['RBI/2025-26/36']
 
 export function NewAnalysisPage() {

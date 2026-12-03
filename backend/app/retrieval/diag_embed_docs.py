@@ -1,6 +1,6 @@
-"""Sirf embed_documents (passage type) test karta hai, Chroma ke bina —
-taaki pata chale crash Chroma ki wajah se hai ya seedha NVIDIA embedding
-call (passage type) ki wajah se."""
+"""Tests only embed_documents (passage type), without Chroma, to tell
+whether a crash comes from Chroma or from the NVIDIA embedding call itself
+(passage type)."""
 
 from dotenv import load_dotenv
 
@@ -12,5 +12,5 @@ print("1. creating embeddings object...", flush=True)
 emb = NVIDIAEmbeddings(model="nvidia/nemotron-3-embed-1b")
 print("2. object created, calling embed_documents (passage type)...", flush=True)
 
-result = emb.embed_documents(["Yeh ek test chunk hai DLG cap ke baare mein."])
+result = emb.embed_documents(["This is a test chunk about the DLG cap."])
 print(f"3. SUCCESS, got {len(result)} embeddings, dim={len(result[0])}", flush=True)

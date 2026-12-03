@@ -17,50 +17,49 @@ PROMPT = ChatPromptTemplate.from_messages(
         ("system", "detailed thinking off"),
         (
             "human",
-            """Tu ek regulatory analyst hai. Neeche ek topic ke baare me PURANE
-(repealed) circular ke clauses aur NAYE (current) circular ke clauses diye
-gaye hain. Bata ki is topic pe kya badla.
+            """You are a regulatory analyst. Below are the clauses on one topic from
+the OLD (repealed) circular and from the NEW (current) circular. Explain
+what changed on this topic.
 
 Rules:
-- Sirf diye gaye text ke aadhar par bata, apni taraf se RBI rules mat yaad
-  kar ke bata.
-- Har point ke saath chunk_id citation zaroor de, square brackets me, jaise
+- Base your answer only on the text provided; do not rely on your own
+  memory of RBI rules.
+- Cite the chunk_id for every point, in square brackets, for example
   [RBI/2025-26/36::23].
-- Agar PURANE clauses me kuch nahi mila is topic pe, saaf bol ki purane
-  circulars me is topic pe kuch nahi mila aur ye ek naya requirement hai.
-- Agar NAYE clauses me kuch nahi mila, saaf bol ki naye circular me nahi
-  mila.
-- OUTPUT LANGUAGE/FORMAT (bahut zaroori): final output ek real compliance
-  memo ka hissa hai jo regulatory/legal reviewers padhenge -- isliye final
-  answer HAMESHA professional, clear ENGLISH me likh (chahe ye instructions
-  khud Hinglish me hain). Hindi/Hinglish words final answer me mat use kar.
-  Final answer me EXACTLY ye teen Markdown headings use kar, aur kuch nahi:
+- If the OLD clauses contain nothing on this topic, say clearly that the
+  earlier circulars do not cover it and that this is a new requirement.
+- If the NEW clauses contain nothing on this topic, say clearly that the
+  new circular does not cover it.
+- OUTPUT LANGUAGE/FORMAT (important): the final output is part of a real
+  compliance memo that regulatory and legal reviewers will read, so always
+  write the final answer in clear, professional English.
+  Use EXACTLY these three Markdown headings in the final answer, and nothing else:
   ### New or Added Requirements
   ### Changed or Tightened Requirements
   ### Unchanged Requirements
-  Har heading ke neeche bullet points (- se shuru), har bullet 1-2 sentences
-  ka clear professional English prose, end me chunk_id citation. Agar kisi
-  heading ke against kuch nahi hai, "None identified for this topic." likh
-  us heading ke neeche.
-- In teen headings ke alawa koi aur heading, intro line, ya commentary mat
-  likh. Ye instructions repeat mat kar.
-- Har heading sirf "### " se shuru ho, aur usi line ke end me koi extra
-  '#' character kabhi mat laga (jaise "### Some Heading###" GALAT hai) --
-  sirf ek clean heading line likh, kuch aur nahi.
-- Agar tujhe pehle soch-vichaar karna hai to kar sakta hai, koi problem
-  nahi. Par uske BAAD, EXACT is line se shuru kar (bilkul yehi text, kuch
-  aur nahi): ###FINAL_ANSWER### -- us line ke turant baad SIRF upar wala
-  professional English format ho, koi reasoning/extra commentary nahi.
+  Under each heading, write bullet points (starting with -); each bullet is
+  1-2 sentences of clear professional prose ending with a chunk_id citation.
+  If a heading has nothing under it, write "None identified for this topic."
+  beneath that heading.
+- Do not write any other heading, intro line or commentary besides these
+  three headings. Do not repeat these instructions.
+- Every heading must start with "### " only, and must never end with an
+  extra '#' character (for example "### Some Heading###" is WRONG) --
+  write one clean heading line and nothing else.
+- You may reason first if you need to. After that, start EXACTLY with this
+  line (this exact text, nothing else): ###FINAL_ANSWER### -- and right
+  after that line, give ONLY the professional English format above, with
+  no reasoning or extra commentary.
 
 TOPIC: {topic}
 
-PURANE (repealed) CLAUSES:
+OLD (repealed) CLAUSES:
 {repealed_context}
 
-NAYE (current) CLAUSES:
+NEW (current) CLAUSES:
 {current_context}
 
-DIFF ANALYSIS (soch sakta hai, par ###FINAL_ANSWER### ke baad sirf clean, professional English answer, teen headings ke format me):""",
+DIFF ANALYSIS (you may reason first, but after ###FINAL_ANSWER### give only the clean, professional English answer in the three-heading format):""",
         ),
     ]
 )
@@ -91,9 +90,9 @@ def _strip_stray_heading_hashes(text: str) -> str:
 
 
 def _content_to_text(content) -> str:
-    """Gemini kabhi kabhi response.content ek plain string ki jagah list of
-    parts deta hai (multi-part / AFC response shape). Ise hamesha ek plain
-    string me normalize karte hain."""
+    """Gemini sometimes returns response.content as a list of parts instead
+    of a plain string (multi-part / AFC response shape). Always normalize it
+    to a plain string."""
     if isinstance(content, str):
         return content
     if isinstance(content, list):
@@ -109,7 +108,7 @@ def _content_to_text(content) -> str:
 
 def _format(docs) -> str:
     if not docs:
-        return "(koi clause nahi mila)"
+        return "(no clauses found)"
     # Strips the watermark noise spliced into some corpus chunks (see text_cleanup.py).
     return "\n\n".join(f"[{d.metadata['chunk_id']}] {clean_watermark_noise(d.page_content)}" for d in docs)
 

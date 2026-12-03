@@ -1,15 +1,15 @@
 """
 Hybrid search: BM25 (keyword) + dense (Chroma embeddings) combined via RRF
-(Reciprocal Rank Fusion) — hand-written (LangChain ka EnsembleRetriever
-moved/changed across versions, isliye khud likha, aur ye samajhne ke liye
-bhi better hai).
+(Reciprocal Rank Fusion), written by hand (LangChain's EnsembleRetriever has
+moved and changed across versions, and an explicit implementation is easier
+to reason about).
 
-Important concept: RRF raw similarity SCORES ko average nahi karta (BM25
-score aur cosine similarity ke units hi alag hain, unhe directly mix karna
-galat hai) — balki har retriever ki RANKING (1st, 2nd, 3rd...) use karta hai:
-score = sum(weight / (60 + rank)) har retriever ke across. Jo document dono
-retrievers me upar aaya, uska combined score sabse zyada hoga. 60 ek standard
-constant hai (paper se) jo top ranks ko zyada dominate karne se rokta hai.
+RRF does not average raw similarity SCORES (BM25 scores and cosine
+similarities are on different scales, so mixing them directly is wrong).
+Instead it uses each retriever's RANKING (1st, 2nd, 3rd...):
+score = sum(weight / (60 + rank)) across retrievers. A document ranked high
+by both retrievers gets the highest combined score. 60 is the standard
+constant from the original paper; it stops top ranks from dominating.
 """
 
 from langchain_core.documents import Document
@@ -45,9 +45,9 @@ class HybridRetriever:
 
 
 def build_hybrid_retriever(k: int = 10, bm25_weight: float = 0.4, dense_weight: float = 0.6) -> HybridRetriever:
-    """bm25_weight/dense_weight: dono retrievers ko RRF me kitna vote milta hai.
-    Dense ko thoda zyada weight diya hai kyunki hamare sawaal zyadatar
-    natural-language hain, keyword-heavy nahi."""
+    """bm25_weight/dense_weight: how much each retriever's vote counts in RRF.
+    Dense gets slightly more weight because our questions are mostly natural
+    language rather than keyword-heavy."""
     return HybridRetriever(k=k, bm25_weight=bm25_weight, dense_weight=dense_weight)
 
 
@@ -56,5 +56,5 @@ if __name__ == "__main__":
 
     load_dotenv()
     retriever = build_hybrid_retriever(k=5)
-    for doc in retriever.invoke("DLG ka cap kitna hai?"):
+    for doc in retriever.invoke("What is the DLG cap?"):
         print(f"[{doc.metadata['chunk_id']}] {doc.page_content[:100]}...")

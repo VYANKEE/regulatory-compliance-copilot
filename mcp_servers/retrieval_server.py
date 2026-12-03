@@ -1,17 +1,16 @@
 """
-Phase 7: MCP Server.
+MCP server for the compliance retrieval tools.
 
-Important concept: MCP (Model Context Protocol) ka fayda ye hai ki hamara
-retrieval + diff logic ek STANDALONE process me expose hota hai — koi bhi MCP
-client (Claude Desktop, ya khud hamara Supervisor agent bhi future me) isse
-tool ke roop me consume kar sakta hai, bina hamare Python internals import
-kiye. Ye credential/process isolation deta hai (agar ye server compromise ho,
-blast radius sirf isi process tak — main app ka DB/secrets touch nahi hote)
-aur reusability (kal koi Slack bot bhi yahi retrieval tool use kar sakta hai,
-bina code duplicate kiye).
+Exposes the retrieval and circular-diff logic as a standalone MCP (Model
+Context Protocol) process, so any MCP client (e.g. Claude Desktop) can call
+it as a tool without importing this project's Python internals. This gives
+process and credential isolation (if this server were compromised, the blast
+radius is limited to this process; the main app's DB and secrets are not
+exposed) and reuse (another client, such as a Slack bot, could call the same
+tools without duplicating code).
 
-Run/test: `mcp dev retrieval_server.py` (MCP inspector UI khulega) ya isse
-Claude Desktop config me add karke.
+Run/test: `mcp dev retrieval_server.py` (opens the MCP Inspector UI), or add
+it to the Claude Desktop config.
 """
 
 import sys
@@ -41,9 +40,9 @@ def _get_store():
 
 @mcp.tool()
 def search_circulars(query: str, k: int = 5) -> list[dict]:
-    """RBI circular corpus me semantic search karta hai. Har result me
-    chunk_id (citation ke liye), circular_ref, status (current/repealed),
-    aur clause text hota hai."""
+    """Semantic search over the RBI circular corpus. Each result contains
+    the chunk_id (for citation), circular_ref, status (current/repealed)
+    and the clause text."""
     docs = _get_store().similarity_search(query, k=k)
     return [
         {
@@ -58,8 +57,8 @@ def search_circulars(query: str, k: int = 5) -> list[dict]:
 
 @mcp.tool()
 def diff_topic(topic: str) -> dict:
-    """Ek regulatory topic ke liye purane (repealed) vs naye (current)
-    circular clauses ka diff analysis deta hai, citations ke saath."""
+    """Returns a diff analysis of the old (repealed) vs new (current)
+    circular clauses for a regulatory topic, with citations."""
     from diff_agent import DiffAgent
     from retrieval_agent import RetrievalAgent
 

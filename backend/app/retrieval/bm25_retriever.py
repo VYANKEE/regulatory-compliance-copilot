@@ -1,10 +1,9 @@
 """
-BM25 = keyword/lexical search. Dense (Chroma) embeddings dono documents ko
-"meaning" ke hisaab se match karte hain — isliye exact term match kabhi miss
-ho jaata hai (jaise "Para 23" ya "CIMS portal" jaisa specific term). BM25 in
-exact matches ko pakadta hai, meaning wale match miss kar sakta hai. Dono
-alag-alag weakness cover karte hain — isi wajah se hybrid banate hain (agla
-file: hybrid_retriever.py).
+BM25 = keyword/lexical search. Dense (Chroma) embeddings match documents by
+meaning, so they sometimes miss exact terms (e.g. "Para 23" or "CIMS
+portal"). BM25 catches those exact matches but can miss semantic ones. Each
+covers the other's weakness, which is why the two are combined in
+hybrid_retriever.py.
 """
 
 import json

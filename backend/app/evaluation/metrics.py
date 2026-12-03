@@ -1,15 +1,15 @@
 """
-Golden-set scoring — shared by baseline (Phase 3) aur hybrid (Phase 4) eval
-runners, taaki dono EXACT same tarike se score ho (warna comparison hi
-meaningless ho jaayega).
+Golden-set scoring, shared by the baseline and hybrid eval runners so both
+are scored in EXACTLY the same way (otherwise the comparison would be
+meaningless).
 """
 
 import re
 
 
 def score_item(item: dict, result: dict) -> dict:
-    """Ek golden-set item + system ka result -> scored record (retrieval_hit
-    ya abstained_correctly field ke saath)."""
+    """One golden-set item + the system's result -> a scored record (with a
+    retrieval_hit or abstained_correctly field)."""
     record = {**item, "system_answer": result["answer"], "retrieved": result["retrieved_chunk_ids"]}
 
     if item["category"] in ("grounded", "diff", "diff_partial_source") and item.get("source_clause"):
@@ -21,7 +21,9 @@ def score_item(item: dict, result: dict) -> dict:
         record["retrieval_hit"] = found
 
     if item["category"] == "unanswerable":
-        record["abstained_correctly"] = "pata nahi" in result["answer"].lower()
+        # "pata nahi" matches answers produced by the earlier prompt wording.
+        answer_text = result["answer"].lower()
+        record["abstained_correctly"] = "i don't know" in answer_text or "pata nahi" in answer_text
 
     return record
 

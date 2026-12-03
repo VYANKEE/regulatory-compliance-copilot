@@ -6,10 +6,10 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    // Dev me /api/* calls seedhe backend (uvicorn, port 8000) ko proxy
-    // hote hain -- frontend code me hamesha relative '/api/...' path use
-    // hota hai, CORS/base-URL switch production build me sirf env var se
-    // (VITE_API_BASE_URL) hota hai, code change nahi.
+    // In dev, /api/* calls are proxied straight to the backend (uvicorn,
+    // port 8000). Frontend code always uses relative '/api/...' paths; in a
+    // production build the CORS/base-URL switch happens only through an env
+    // var (VITE_API_BASE_URL), with no code change.
     proxy: {
       '/api': {
         target: 'http://localhost:8000',

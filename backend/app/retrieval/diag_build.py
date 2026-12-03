@@ -1,5 +1,5 @@
-"""Step-by-step diagnostic: vectorstore.py jaisa hi stack, par har step ke
-baad print+flush taaki exactly pata chale kahan atakta/crash hota hai."""
+"""Step-by-step diagnostic: the same stack as vectorstore.py, but prints and
+flushes after every step to show exactly where it hangs or crashes."""
 
 import sys
 
@@ -29,7 +29,7 @@ store = Chroma(
 )
 print("8. Chroma store created (empty)", flush=True)
 
-doc = Document(page_content="Yeh ek test chunk hai DLG cap ke baare mein.", metadata={"chunk_id": "test::1"})
+doc = Document(page_content="This is a test chunk about the DLG cap.", metadata={"chunk_id": "test::1"})
 print("9. about to call add_documents (this is the actual embedding API call)...", flush=True)
 
 store.add_documents([doc])

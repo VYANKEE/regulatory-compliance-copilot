@@ -1,4 +1,4 @@
-"""SQLAlchemy declarative base — sab models isi se inherit karte hain."""
+"""SQLAlchemy declarative base -- all models inherit from it."""
 
 from sqlalchemy.orm import DeclarativeBase
 

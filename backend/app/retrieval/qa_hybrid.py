@@ -1,14 +1,13 @@
 """
-Phase 4 QA pipeline: hybrid retrieval (BM25 + dense, RRF) -> top-10 candidates
+Hybrid QA pipeline: hybrid retrieval (BM25 + dense, RRF) -> top-10 candidates
 -> cross-encoder rerank -> top-5 -> same citation-constrained LLM call as
 qa_baseline.py.
 
-Important concept: retrieval aur rerank do alag stages hain jaan-boojhkar.
-Hybrid retrieval SAB documents me se fast tareeke se ek badi shortlist
-(candidates) nikalta hai. Reranker sirf usi chhoti shortlist ko slow-par-accurate
-tareeke se sort karta hai. Agar reranker seedha poore corpus pe chalate, latency
-bahut badh jaati (71 chunks abhi thik hai, par jaise corpus badhega — 10,000+
-chunks — reranker sabpe chalana impossible ho jayega).
+Retrieval and reranking are deliberately separate stages. Hybrid retrieval
+quickly pulls a larger shortlist of candidates from ALL documents; the
+reranker then sorts only that shortlist, slowly but accurately. Running the
+reranker over the whole corpus would blow up latency (71 chunks is fine
+today, but at 10,000+ chunks reranking everything becomes impractical).
 """
 
 from langchain_core.prompts import ChatPromptTemplate
@@ -26,10 +25,9 @@ def retrieve_v2(hybrid_retriever, question: str, candidate_k: int = 10, final_k:
 
 
 def _content_to_text(content) -> str:
-    """Gemini kabhi kabhi response.content ek plain string ki jagah list of
-    parts deta hai (multi-part / AFC response shape). Ise hamesha ek plain
-    string me normalize karte hain taaki downstream scoring (metrics.py) safe
-    rahe."""
+    """Gemini sometimes returns response.content as a list of parts instead
+    of a plain string (multi-part / AFC response shape). Always normalize it
+    to a plain string so downstream scoring (metrics.py) stays safe."""
     if isinstance(content, str):
         return content
     if isinstance(content, list):
@@ -59,6 +57,6 @@ if __name__ == "__main__":
 
     load_dotenv()
     retriever = build_hybrid_retriever(k=10)
-    result = answer(retriever, "DLG ka cap kitna hai?")
+    result = answer(retriever, "What is the DLG cap?")
     print(result["answer"])
     print("\nRetrieved:", result["retrieved_chunk_ids"])

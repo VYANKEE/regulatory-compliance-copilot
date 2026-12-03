@@ -1,17 +1,15 @@
 /**
- * Auth state -- ek jagah se poore app ko pata chalta hai kaun login hai.
+ * Auth state -- a single place where the whole app learns who is logged in.
  *
- * Important concept: `onAuthStateChanged` Firebase ka listener hai jo
- * automatically fire hota hai jab bhi login/logout ho, YA jab page
- * refresh ho (Firebase localStorage me session persist karta hai) --
- * isliye humein khud "check if already logged in" wala logic likhne ki
- * zaroorat nahi, ye listener wahi kaam karta hai on mount.
+ * `onAuthStateChanged` is a Firebase listener that fires automatically on
+ * every login/logout AND on page refresh (Firebase persists the session in
+ * localStorage), so there is no need for separate "check if already logged
+ * in" logic -- the listener does that on mount.
  *
- * Google Sign-In ke saath-saath email/password bhi supported hai -- dono
- * Firebase Console me alag-alag "Sign-in method" providers ke through
- * enable hote hain, par backend ke liye farak nahi padta: dono se aakhir
- * me ek Firebase ID token hi milta hai jo `verify_firebase_token` verify
- * karta hai, provider chahe jo bhi ho.
+ * Email/password is supported alongside Google Sign-In. Each is enabled as a
+ * separate "Sign-in method" provider in the Firebase Console, but the
+ * backend does not care which one is used: both end in a Firebase ID token
+ * that `verify_firebase_token` verifies, whatever the provider.
  *
  * `signupWithEmail` now also accepts an optional displayName and sets it
  * via Firebase's own `updateProfile` -- this is a frontend-only addition

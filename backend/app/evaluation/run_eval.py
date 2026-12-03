@@ -1,7 +1,7 @@
 """
-Golden eval set ko baseline RAG (Phase 3, plain semantic search) ke against
-chalata hai. Scoring logic `metrics.py` me hai (v1 aur v2 dono isi se score
-hote hain, taaki comparison fair rahe).
+Runs the golden eval set against the baseline RAG pipeline (plain semantic
+search). Scoring lives in `metrics.py`, which scores both v1 and v2 so the
+comparison stays fair.
 """
 
 import json
@@ -45,7 +45,7 @@ def run():
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
     s = summarize(results)
-    print("\n=== BASELINE — Phase 3 (plain semantic search) ===")
+    print("\n=== BASELINE (plain semantic search) ===")
     if s["retrieval_total"]:
         print(f"Retrieval hit-rate: {s['retrieval_hit']}/{s['retrieval_total']} = {s['retrieval_hit'] / s['retrieval_total']:.0%}")
     if s["abstain_total"]:

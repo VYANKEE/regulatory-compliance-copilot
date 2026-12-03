@@ -1,19 +1,18 @@
 """
 OpenTelemetry tracing setup.
 
-Important concept: tracing aur logging alag problems solve karte hain.
-Logging batata hai "is request me kya hua" (discrete events); tracing
-batata hai "is request ka time kahan gaya" -- ek request jo 3 services
-(ya is monolith ke andar 3 modules: retrieval -> LLM call -> DB write) se
-guzarti hai, uska trace ek waterfall/flamegraph banata hai jisme har span
-ka apna start/end/duration hota hai, parent-child relationship ke saath.
-Yahi cheez batati hai "80% latency LLM call me gaya, sirf 5% DB me" --
-sirf logs se ye nikaalna mushkil hota.
+Tracing and logging solve different problems. Logging records what
+happened in a request (discrete events); tracing shows where the request's
+time went. A request that passes through several modules of this monolith
+(retrieval -> LLM call -> DB write) produces a trace rendered as a
+waterfall/flame graph, where every span has its own start, end and duration
+in a parent-child hierarchy. That is what reveals "80% of latency was the
+LLM call, only 5% the DB" -- which is hard to work out from logs alone.
 
-Config se `otlp_endpoint` set na ho (default local dev me) to koi bhi
-external collector chahiye hi nahi -- traces generate hote hain par kahin
-export nahi hote (span processor hi nahi lagta), is liye ye function
-kabhi crash nahi karta chahe Jaeger/Tempo/whatever chal raha ho ya na ho."""
+If `otlp_endpoint` is not set in config (the local-dev default), no external
+collector is needed: spans are created but not exported (no span processor
+is attached), so this function never crashes whether or not
+Jaeger/Tempo/etc. is running."""
 
 from fastapi import FastAPI
 from opentelemetry import trace

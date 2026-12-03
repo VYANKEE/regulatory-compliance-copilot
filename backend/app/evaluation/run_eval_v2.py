@@ -1,9 +1,8 @@
 """
-Golden eval set ko Phase 4 pipeline (hybrid BM25+dense retrieval + cross-encoder
-rerank) ke against chalata hai, aur agar Phase 3 ka baseline result pehle se
-maujood hai (`results_v1_baseline.jsonl`), to before/after table bhi dikhata
-hai — non-negotiable rule #2: "har naye component ke baad eval dobara, before/
-after note karna."
+Runs the golden eval set against the hybrid pipeline (BM25 + dense retrieval
++ cross-encoder rerank). If the baseline result already exists
+(`results_v1_baseline.jsonl`), it also prints a before/after table, so every
+new retrieval component is re-evaluated against the baseline.
 """
 
 import json
@@ -75,7 +74,7 @@ def run():
             after = s["abstain_hit"] / s["abstain_total"]
             print(f"Correct abstention: {before:.0%} -> {after:.0%}")
     else:
-        print(f"\n(Baseline {BASELINE_RESULTS.name} nahi mila — pehle run_eval.py chala to before/after table bhi dikhega)")
+        print(f"\n(Baseline {BASELINE_RESULTS.name} not found -- run run_eval.py first to see the before/after table)")
 
     print(f"\nFull results -> {RESULTS_OUT}")
 

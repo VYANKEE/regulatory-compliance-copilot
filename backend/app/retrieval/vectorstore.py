@@ -88,7 +88,7 @@ class SimpleVectorStore:
         qnorm = np.linalg.norm(qvec)
         if qnorm > 0:
             qvec = qvec / qnorm
-        sims = self.vectors @ qvec  # cosine similarity (dono normalized hain)
+        sims = self.vectors @ qvec  # cosine similarity (both are normalized)
         top_idx = np.argsort(-sims)[:k]
         return [Document(page_content=self.texts[i], metadata=self.metadatas[i]) for i in top_idx]
 

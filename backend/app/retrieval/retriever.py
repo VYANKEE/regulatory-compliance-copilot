@@ -1,11 +1,10 @@
 """
 Top-k similarity search wrapper.
 
-Important concept: ye abhi PURE semantic (dense embedding) search hai — koi
-keyword/BM25 matching nahi. Isliye baseline score kharab aayega agar sawaal
-me exact number/term match zaroori ho (jaise "Para 23"). Phase 4 me hybrid
-search (BM25 + dense) isi weakness ko fix karega — abhi baseline note karna
-hai, fix nahi.
+This is PURE semantic (dense embedding) search, with no keyword/BM25
+matching, so it scores worse when a question depends on an exact number or
+term (e.g. "Para 23"). The hybrid retriever (BM25 + dense) addresses this
+weakness; this module is kept as the measured baseline.
 """
 
 from langchain_chroma import Chroma
@@ -13,7 +12,7 @@ from langchain_core.documents import Document
 
 
 def retrieve(store: Chroma, query: str, k: int = 5) -> list[Document]:
-    """Query se sabse relevant top-k chunks nikaalta hai."""
+    """Returns the top-k chunks most relevant to the query."""
     return store.similarity_search(query, k=k)
 
 
@@ -24,6 +23,6 @@ if __name__ == "__main__":
 
     load_dotenv()
     store = load_vectorstore()
-    results = retrieve(store, "DLG ka cap kitna hai?", k=3)
+    results = retrieve(store, "What is the DLG cap?", k=3)
     for doc in results:
         print(f"[{doc.metadata['chunk_id']}] {doc.page_content[:150]}...\n")

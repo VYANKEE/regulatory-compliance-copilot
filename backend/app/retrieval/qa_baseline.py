@@ -1,11 +1,11 @@
 """
-Baseline RAG: retrieve top-k -> ek seedha LLM call -> citation ke saath jawab.
+Baseline RAG: retrieve top-k -> one direct LLM call -> answer with citations.
 
-Important concept: ye Verifier Agent (Phase 5) se pehle wala, sabse simple
-version hai — retrieval pe hi poora bharosa hai, koi independent fact-check
-nahi. Isliye jaan-boojhkar strict prompt diya hai: "sirf diye gaye context se
-jawab do, context me na ho to 'pata nahi' bolo" — taaki hallucination kam ho,
-par ye guarantee nahi hai (wo guarantee Verifier Agent dega).
+This is the simplest version, built before the Verifier Agent: it trusts
+retrieval completely, with no independent fact-check. The prompt is
+deliberately strict ("answer only from the given context; if the context
+does not contain the answer, say you don't know") to reduce hallucination,
+but that is not a guarantee (the Verifier Agent provides that check).
 """
 
 from langchain_core.prompts import ChatPromptTemplate
@@ -14,14 +14,14 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from retriever import retrieve
 
 PROMPT = ChatPromptTemplate.from_template(
-    """Tu ek compliance assistant hai. Neeche diye gaye RBI circular clauses ke
-CONTEXT ke aadhar par sawaal ka jawab de.
+    """You are a compliance assistant. Answer the question using only the
+CONTEXT of RBI circular clauses below.
 
 Rules:
-- Sirf CONTEXT me jo likha hai wahi use kar, apni taraf se kuch mat jodna.
-- Har fact ke saath uska chunk_id citation zaroor de, jaise [RBI/2025-26/36::10].
-- Agar CONTEXT me jawab hai hi nahi, to seedha bol "Pata nahi — is corpus me
-  iska jawab available nahi hai." Guess mat kar.
+- Use only what is written in the CONTEXT; do not add anything of your own.
+- Cite the chunk_id for every fact, for example [RBI/2025-26/36::10].
+- If the CONTEXT does not contain the answer, say exactly "I don't know --
+  this corpus does not contain the answer." Do not guess.
 
 CONTEXT:
 {context}
@@ -38,10 +38,9 @@ def format_context(docs) -> str:
 
 
 def _content_to_text(content) -> str:
-    """Gemini kabhi kabhi response.content ek plain string ki jagah list of
-    parts deta hai (multi-part / AFC response shape). Ise hamesha ek plain
-    string me normalize karte hain taaki downstream scoring (metrics.py) safe
-    rahe."""
+    """Gemini sometimes returns response.content as a list of parts instead
+    of a plain string (multi-part / AFC response shape). Always normalize it
+    to a plain string so downstream scoring (metrics.py) stays safe."""
     if isinstance(content, str):
         return content
     if isinstance(content, list):
@@ -73,6 +72,6 @@ if __name__ == "__main__":
 
     load_dotenv()
     store = load_vectorstore()
-    result = answer(store, "DLG ka cap kitna hai?")
+    result = answer(store, "What is the DLG cap?")
     print(result["answer"])
     print("\nRetrieved:", result["retrieved_chunk_ids"])

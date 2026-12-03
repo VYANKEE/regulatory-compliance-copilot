@@ -40,3 +40,7 @@ _to_delete/
 # here; regenerate instead of committing.
 data/policies/*.pdf
 data/vector_store/
+
+# Early sample memos generated before the English-output prompt fix
+evals/phase5_sample_memo.md
+evals/phase6_graph_memo.md

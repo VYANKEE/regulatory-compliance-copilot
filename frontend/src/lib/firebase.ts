@@ -1,13 +1,13 @@
 /**
  * Firebase client init.
  *
- * Important concept: ye keys (apiKey, authDomain, etc.) SECRET nahi hain --
- * Firebase client config public hai by design (browser me hamesha visible
- * rehta hai, kisi bhi website ka "view source" karke dikh jaata hai).
- * Asli security Firebase Console ke "Authorized domains" + backend ke
- * `verify_firebase_token` (ID token cryptographically verify karta hai) se
- * aati hai, config chhupane se nahi. Isliye ye values `.env` me VITE_
- * prefix ke saath (frontend build-time env vars) rakhna safe hai.
+ * These keys (apiKey, authDomain, etc.) are NOT secrets -- Firebase client
+ * config is public by design (it is always visible in the browser, e.g. via
+ * "view source" on any site). Real security comes from the Firebase
+ * Console's "Authorized domains" plus the backend's `verify_firebase_token`
+ * (which cryptographically verifies the ID token), not from hiding config.
+ * That is why keeping these values in `.env` with the VITE_ prefix
+ * (frontend build-time env vars) is safe.
  */
 import { initializeApp } from 'firebase/app'
 import { GoogleAuthProvider, getAuth } from 'firebase/auth'

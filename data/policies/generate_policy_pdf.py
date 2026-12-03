@@ -1,11 +1,11 @@
 """
-Fake company ki Digital Lending Policy — sample data (Impact Agent + upload
-feature demo ke liye).
+Digital Lending Policy for a fictional company -- sample data for the Impact
+Agent and the policy-upload demo.
 
-Deliberately purani hai (2023 tak ke circulars se likhi hai) — 2025 Directions
-ke naye requirements (cooling-off period, CIMS reporting, multi-lender LSP
-display, stricter data-repatriation timeline) isme MISSING hain jaan-boojhkar.
-Yehi genuine gaps hain jo Impact Agent (Phase 5) ko dhoondhne hain.
+It is deliberately outdated (written against circulars up to 2023): the newer
+2025 Directions requirements (cooling-off period, CIMS reporting, multi-lender
+LSP display, stricter data-repatriation timeline) are intentionally MISSING.
+These are the genuine gaps the Impact Agent is expected to find.
 """
 
 from reportlab.lib.pagesizes import A4

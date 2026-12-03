@@ -1,11 +1,10 @@
 /**
- * Axios client -- har request pe automatically current Firebase user ka
- * fresh ID token attach karta hai (Authorization: Bearer <token>).
+ * Axios client -- automatically attaches the current Firebase user's fresh
+ * ID token to every request (Authorization: Bearer <token>).
  *
- * Important concept: `getIdToken()` bina force-refresh ke bhi call karna
- * safe hai -- Firebase SDK khud hi token expiry (1 hour) track karta hai
- * aur zaroorat pade to silently refresh kar deta hai. Isliye humein khud
- * kabhi token refresh logic likhne ki zaroorat nahi.
+ * Calling `getIdToken()` without force-refresh is safe: the Firebase SDK
+ * tracks token expiry (1 hour) itself and refreshes silently when needed,
+ * so no custom token-refresh logic is required.
  */
 import axios from 'axios'
 import { auth } from './firebase'

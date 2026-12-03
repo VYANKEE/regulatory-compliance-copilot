@@ -7,8 +7,8 @@ from sqlalchemy import pool
 
 from alembic import context
 
-# app/ ko importable banane ke liye (env.py backend/alembic/ me chalta hai,
-# backend/ is script ka cwd nahi hota jab alembic isse invoke karta hai).
+# Make app/ importable: env.py runs from backend/alembic/, and backend/ is not
+# the working directory when alembic invokes this script.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.core.config import get_settings
@@ -26,8 +26,8 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
-# DATABASE_URL Settings se aata hai (.env se), alembic.ini ke
-# hardcoded sqlalchemy.url se nahi -- ek hi source of truth.
+# DATABASE_URL comes from Settings (.env), not the hardcoded sqlalchemy.url in
+# alembic.ini -- a single source of truth.
 config.set_main_option("sqlalchemy.url", get_settings().sqlalchemy_database_url)
 
 # other values from the config, defined by the needs of env.py,

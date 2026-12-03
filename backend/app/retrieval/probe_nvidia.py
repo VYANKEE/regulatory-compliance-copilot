@@ -1,6 +1,6 @@
-"""One-off: har candidate embedding/chat model ko ek chhota real test call karke
-dekhta hai kaunsa is account/key ke liye actually kaam kar raha hai (kyunki
-/v1/models list mein saare catalog models dikhte hain, sab enabled nahi hote)."""
+"""One-off: sends a small real test call to each candidate embedding/chat
+model to see which ones actually work for this account/key (/v1/models lists
+the whole catalog, but not every model is enabled)."""
 
 from dotenv import load_dotenv
 

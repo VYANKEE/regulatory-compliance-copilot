@@ -98,9 +98,9 @@ TOPIC_CONCURRENCY = 6
 
 
 def process_topics_node(state: AnalysisState) -> dict:
-    """Saare topics ek saath process karta hai (pehle ek-ek karke hote the).
-    Har topic ke andar diff+impact abhi bhi parallel hain (jaisa pehle se
-    tha) -- ab bas topics khud bhi ek doosre ka wait nahi karte."""
+    """Processes all topics concurrently (they previously ran one by one).
+    Diff and impact still run in parallel within each topic, as before;
+    the topics just no longer wait on each other."""
     retrieval, diff_agent, impact_agent, _ = _agents()
     topics = state["topics"]
     total = len(topics)
@@ -316,7 +316,7 @@ if __name__ == "__main__":
     policy_path = ROOT / "data" / "policies" / "FinTrust_Digital_Lending_Policy_v2.1.pdf"
     out_path = ROOT / "evals" / "phase9_hitl_memo.md"
 
-    print("=== Phase 9 demo: start_analysis (runs until human_approval interrupt) ===")
+    print("=== Demo: start_analysis (runs until human_approval interrupt) ===")
     started = start_analysis("RBI/2025-26/36", str(policy_path))
     interrupt_payload = started["state"].get("__interrupt__")
     print("\nGraph paused for approval. Interrupt payload:")

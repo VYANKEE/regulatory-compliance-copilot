@@ -40,23 +40,23 @@ VERIFY_PROMPT = ChatPromptTemplate.from_messages(
         ("system", "detailed thinking off"),
         (
             "human",
-            """Tu ek strict fact-checker hai. Neeche ek CLAIM aur uska cited SOURCE
-TEXT diya gaya hai. Sirf ye bata ki claim source text se directly support
-hoti hai ya nahi.
+            """You are a strict fact-checker. Below are a CLAIM and the SOURCE TEXT
+it cites. State only whether the claim is directly supported by the source
+text.
 
 Rules:
-- Agar tujhe pehle soch-vichaar karna hai to kar sakta hai, koi problem
-  nahi. Par uske BAAD, EXACT is line se shuru kar (bilkul yehi text, kuch
-  aur nahi): ###FINAL_ANSWER### -- us line ke turant baad SIRF ek single
-  word "YES" ya "NO" ho, koi aur text nahi.
-- Agar marker nahi use kar raha (reasoning zaroorat hi nahi hai), to bhi
-  poora reply sirf "YES" ya "NO" hona chahiye.
+- You may reason first if you need to. After that, start EXACTLY with this
+  line (this exact text, nothing else): ###FINAL_ANSWER### -- and right
+  after that line, give ONLY the single word "YES" or "NO", with no other
+  text.
+- If you do not use the marker (because no reasoning is needed), the whole
+  reply must still be only "YES" or "NO".
 
 CLAIM: {claim}
 
 SOURCE TEXT: {source_text}
 
-Answer (soch sakta hai, par ###FINAL_ANSWER### ke baad sirf YES ya NO):""",
+Answer (you may reason first, but after ###FINAL_ANSWER### give only YES or NO):""",
         ),
     ]
 )
@@ -74,9 +74,9 @@ def _extract_final(text: str) -> str:
 
 
 def _content_to_text(content) -> str:
-    """Gemini kabhi kabhi response.content ek plain string ki jagah list of
-    parts deta hai (multi-part / AFC response shape). Ise hamesha ek plain
-    string me normalize karte hain."""
+    """Gemini sometimes returns response.content as a list of parts instead
+    of a plain string (multi-part / AFC response shape). Always normalize it
+    to a plain string."""
     if isinstance(content, str):
         return content
     if isinstance(content, list):

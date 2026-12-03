@@ -17,8 +17,8 @@ TOC_LEADER_RE = re.compile(r"\.{5,}")
 
 
 def chunk_by_paragraph(text: str) -> list[dict]:
-    """Text ko numbered-paragraph boundaries pe todta hai. Har chunk: para_no,
-    heading, chapter, aur us paragraph ka pura text."""
+    """Splits text at numbered-paragraph boundaries. Each chunk has para_no,
+    heading, chapter and the full text of that paragraph."""
     chunks = []
     current = None
     chapter = None
@@ -30,7 +30,7 @@ def chunk_by_paragraph(text: str) -> list[dict]:
             chapter = f"Chapter {chap_match.group(1)}: {chap_match.group(2)}"
             continue
         if TOC_LEADER_RE.search(line):
-            continue  # table-of-contents line, real heading nahi hai
+            continue  # table-of-contents line, not a real heading
 
         head_match = HEADING_RE.match(line)
         if head_match:
@@ -51,9 +51,9 @@ def chunk_by_paragraph(text: str) -> list[dict]:
         chunks.append(current)
 
     if not chunks:
-        # Fallback: is document me numbered headings detect nahi hui — poora
-        # text ek hi chunk. Baad me is document-type ke liye alag pattern
-        # likhna padega.
+        # Fallback: no numbered headings detected in this document, so the
+        # whole text becomes one chunk. This document type would need its
+        # own heading pattern.
         chunks = [{"para_no": None, "heading": None, "chapter": None, "text": text.strip()}]
 
     return chunks
