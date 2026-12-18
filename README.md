@@ -15,13 +15,17 @@ An NBFC's compliance team gets a new RBI circular every few weeks and has to man
 ## Agent pipeline
 
 ```
-Supervisor → Retrieval → Diff → Impact → Verifier → Report → [Human approval]
+START → Supervisor ─(conditional edge)─┬─→ Retrieval + Diff + Impact (per topic, concurrent) → Supervisor
+                                       ├─→ Verifier → Supervisor
+                                       └─→ Report → [Human approval: interrupt()] → Finalize → END
 ```
+
+The supervisor is a rule-based router (`backend/app/agents/supervisor.py`): workers always hand control back to it, and it picks the next node from the shared state. If a topic ends with zero verified findings, it re-queues only that topic with a wider retrieval window (k=12 → 20) for one bounded retry, then routes to the report.
 
 | Agent | Role |
 |---|---|
-| Supervisor | Orchestrates the run, routes between agents |
-| Retrieval | Pulls the relevant clauses from the RBI corpus (hybrid-tested; baseline retriever ships to prod — see Evaluation) |
+| Supervisor | Rule-based router over LangGraph conditional edges; one bounded re-retrieval loop for topics the Verifier left empty |
+| Retrieval | Pulls current + repealed clauses from the RBI corpus through the retrieval MCP server (stdio), with an in-process fallback (hybrid-tested; dense baseline ships — see Evaluation) |
 | Diff | Identifies what changed vs. the prior circular |
 | Impact | Assesses each change against the uploaded policy, drafts findings |
 | Verifier | Independently re-checks every finding's citation against the source text, separate from Impact's context |
@@ -53,11 +57,12 @@ The hybrid retriever was built and evaluated as a genuine attempt to improve ret
 
 ## Tech stack
 
-- **Agents / RAG**: LangGraph, LangChain, ChromaDB, NVIDIA NIM (Nemotron agents + embeddings), Gemini (baseline QA), BM25 + reranking (evaluated, see above)
+- **Agents / RAG**: LangGraph, LangChain, NumPy cosine-similarity vector store (replaced ChromaDB after reproducible native crashes on Windows + Python 3.13), NVIDIA NIM (Nemotron agents + embeddings), Gemini (baseline QA), BM25 + reranking (evaluated, see above)
 - **Backend**: FastAPI, PostgreSQL (SQLAlchemy + Alembic), Redis + RQ (background job queue), Firebase Auth
 - **Frontend**: React 19, TypeScript, Vite, Tailwind CSS, Framer Motion
 - **Observability**: OpenTelemetry, Prometheus, structured JSON logging
-- **Interop**: MCP server exposing retrieval and circular-diff tools
+- **Interop**: MCP server exposing retrieval and circular-diff tools; the Retrieval Agent consumes it over stdio (`RETRIEVAL_VIA_MCP=true`, default)
+- **CI**: GitHub Actions — lint + 24 pytest tests (supervisor routing, retry loop, HITL interrupt/resume, MCP client over real stdio, guardrails, eval scoring), no API keys needed
 
 ## Running locally
 
@@ -107,6 +112,7 @@ backend/app/
   retrieval/     # retriever(s), incl. the evaluated hybrid variant
 frontend/src/    # React app (marketing site + product)
 evals/           # golden set + eval run results
-mcp_servers/     # MCP server exposing retrieval and circular-diff tools
+mcp_servers/     # MCP server exposing retrieval and circular-diff tools (used by the Retrieval Agent)
+backend/tests/   # pytest suite run by GitHub Actions
 docs/            # architecture decisions, threat model
 ```

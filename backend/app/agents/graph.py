@@ -7,13 +7,21 @@ each step -- so a run can resume from a `thread_id` after a crash or while
 waiting on human approval, and a follow-up question can re-run just the
 node(s) it needs instead of the whole graph.
 
-Graph shape:
-  START -> process_topics (all topics concurrently)
-        -> verify (Verifier Agent, all raw findings together)
-        -> report (Report Agent, deterministic templating)
-        -> human_approval (interrupt() -- pauses for approve/reject)
-        -> finalize (approved -> output_guardrails re-check; rejected -> withheld)
-        -> END
+Graph shape (supervisor pattern -- workers always hand control back to the
+supervisor, which picks the next node through a conditional edge):
+
+  START -> supervisor --(conditional edge)--+--> process_topics --> supervisor
+                                            +--> verify ---------> supervisor
+                                            +--> report --> human_approval --> finalize --> END
+
+  process_topics: Retrieval + Diff + Impact per pending topic, concurrently
+  verify:         Verifier Agent on the not-yet-verified findings
+  supervisor:     rule-based router (supervisor.py); re-queues topics that got
+                  zero verified findings for ONE retry with a wider retrieval
+                  window, then routes to report
+  report:         Report Agent, deterministic templating
+  human_approval: interrupt() -- pauses for approve/reject
+  finalize:       approved -> output_guardrails re-check; rejected -> withheld
 """
 
 import sys
@@ -43,11 +51,12 @@ from langgraph.types import Command, interrupt
 from app.core.config import get_settings
 from app.guardrails.output_guardrails import OutputGuardrailViolation, validate_report
 
-from diff_agent import DiffAgent
-from impact_agent import ImpactAgent
 from report_agent import compile_report
-from retrieval_agent import RetrievalAgent
-from verifier_agent import VerifierAgent
+from supervisor import DEFAULT_K, decide_next
+
+# The LLM / vector-store agents are imported lazily inside _agents(), so the
+# graph wiring and the supervisor routing can be built and tested without
+# NVIDIA keys or a Chroma index (see backend/tests/test_graph_flow.py).
 
 TOPICS = [
     "Default Loss Guarantee (DLG) cap and structure",
@@ -69,6 +78,12 @@ class AnalysisState(TypedDict):
     report: str
     approval_status: str  # "pending" | "approved" | "rejected"
     approval_feedback: str
+    # --- supervisor routing state ---
+    pending_topics: list[str]  # topics the next process_topics run must handle
+    retrieval_k: int  # retrieval window for that run (widened on retry)
+    retry_round: int  # how many retry rounds the supervisor has spent
+    unverified: list[dict]  # raw findings from the latest run, not yet verified
+    next_step: str  # the supervisor's routing decision
 
 
 # Module-level singletons -- built once, not re-initialized on every node call.
@@ -81,6 +96,11 @@ _verifier = None
 def _agents():
     global _retrieval, _diff_agent, _impact_agent, _verifier
     if _retrieval is None:
+        from diff_agent import DiffAgent
+        from impact_agent import ImpactAgent
+        from retrieval_agent import RetrievalAgent
+        from verifier_agent import VerifierAgent
+
         _retrieval = RetrievalAgent()
         _diff_agent = DiffAgent()
         _impact_agent = ImpactAgent()
@@ -102,14 +122,16 @@ def process_topics_node(state: AnalysisState) -> dict:
     Diff and impact still run in parallel within each topic, as before;
     the topics just no longer wait on each other."""
     retrieval, diff_agent, impact_agent, _ = _agents()
-    topics = state["topics"]
+    topics = state["pending_topics"]
+    k = state.get("retrieval_k", DEFAULT_K)
     total = len(topics)
-    print(f"\n[{_ts()}] Processing all {total} topics concurrently (up to {TOPIC_CONCURRENCY} at a time)...")
+    round_label = f"retry round {state.get('retry_round', 0)}" if state.get("retry_round") else "first pass"
+    print(f"\n[{_ts()}] Processing {total} topic(s) concurrently, k={k} ({round_label})...")
 
     def _process_one(item: tuple[int, str]) -> tuple[int, dict, list[dict]]:
         idx, topic = item
         print(f"[{_ts()}] [Topic {idx + 1}/{total}] {topic} -- retrieving context...")
-        ctx = retrieval.get_context(topic)
+        ctx = retrieval.get_context(topic, k=k)
         print(
             f"[{_ts()}] [Topic {idx + 1}/{total}]   retrieved: {len(ctx['current'])} current, "
             f"{len(ctx['repealed'])} repealed chunks -- calling LLM (diff + impact, in parallel)..."
@@ -130,25 +152,51 @@ def process_topics_node(state: AnalysisState) -> dict:
         for idx, d, findings in ex.map(_process_one, enumerate(topics)):
             results[idx] = (d, findings)
 
-    diffs = [r[0] for r in results if r is not None]
-    raw_findings = [f for r in results if r is not None for f in r[1]]
+    new_diffs = [r[0] for r in results if r is not None]
+    new_findings = [f for r in results if r is not None for f in r[1]]
     print(
-        f"[{_ts()}] All {total} topics done ({time.monotonic() - t_all:.0f}s total). "
-        f"{len(raw_findings)} raw finding(s)."
+        f"[{_ts()}] {total} topic(s) done ({time.monotonic() - t_all:.0f}s total). "
+        f"{len(new_findings)} raw finding(s)."
     )
-    return {"diffs": diffs, "raw_findings": raw_findings}
+    # On a retry round, the fresh diff replaces the old one for that topic.
+    redone = set(topics)
+    diffs = [d for d in state.get("diffs", []) if d.get("topic") not in redone] + new_diffs
+    return {
+        "diffs": diffs,
+        "raw_findings": state.get("raw_findings", []) + new_findings,
+        "unverified": new_findings,
+        "pending_topics": [],
+    }
 
 
 def verify_node(state: AnalysisState) -> dict:
     _, _, _, verifier = _agents()
     # Per-finding progress prints inside VerifierAgent.verify -- this used to be
     # the longest silent stretch in a run, which read as "stuck".
-    print(f"\n[{_ts()}] All topics done. Verifying {len(state['raw_findings'])} total findings...")
+    batch = state["unverified"]
+    print(f"\n[{_ts()}] Verifying {len(batch)} new finding(s)...")
     t0 = time.monotonic()
-    verified = verifier.verify(state["raw_findings"])
-    dropped = len(state["raw_findings"]) - len(verified)
+    verified = verifier.verify(batch)
+    dropped = len(batch) - len(verified)
     print(f"[{_ts()}]   verification done ({time.monotonic() - t0:.0f}s): {len(verified)} verified, {dropped} dropped (ungrounded/uncited)")
-    return {"verified_findings": verified}
+    return {"verified_findings": state.get("verified_findings", []) + verified, "unverified": []}
+
+
+def supervisor_node(state: AnalysisState) -> dict:
+    """Decides the next node (see supervisor.py for the rules)."""
+    decision = decide_next(state)
+    if decision.get("retry_round"):
+        print(
+            f"[{_ts()}] Supervisor: {len(decision['pending_topics'])} topic(s) have no verified finding -- "
+            f"retrying them with k={decision['retrieval_k']}: {decision['pending_topics']}"
+        )
+    else:
+        print(f"[{_ts()}] Supervisor -> {decision['next_step']}")
+    return decision
+
+
+def route_from_supervisor(state: AnalysisState) -> str:
+    return state["next_step"]
 
 
 def report_node(state: AnalysisState) -> dict:
@@ -238,15 +286,21 @@ def _get_checkpointer():
 
 def build_graph():
     graph = StateGraph(AnalysisState)
+    graph.add_node("supervisor", supervisor_node)
     graph.add_node("process_topics", process_topics_node)
     graph.add_node("verify", verify_node)
     graph.add_node("report", report_node)
     graph.add_node("human_approval", human_approval_node)
     graph.add_node("finalize", finalize_node)
 
-    graph.set_entry_point("process_topics")
-    graph.add_edge("process_topics", "verify")
-    graph.add_edge("verify", "report")
+    graph.set_entry_point("supervisor")
+    graph.add_conditional_edges(
+        "supervisor",
+        route_from_supervisor,
+        {"process_topics": "process_topics", "verify": "verify", "report": "report"},
+    )
+    graph.add_edge("process_topics", "supervisor")
+    graph.add_edge("verify", "supervisor")
     graph.add_edge("report", "human_approval")
     graph.add_edge("human_approval", "finalize")
     graph.add_edge("finalize", END)
@@ -280,6 +334,11 @@ def start_analysis(circular_ref: str, policy_pdf_path: str, thread_id: str = "de
         "report": "",
         "approval_status": "pending",
         "approval_feedback": "",
+        "pending_topics": list(TOPICS),
+        "retrieval_k": DEFAULT_K,
+        "retry_round": 0,
+        "unverified": [],
+        "next_step": "",
     }
     config = {"configurable": {"thread_id": thread_id}}
     result = app.invoke(initial_state, config=config)

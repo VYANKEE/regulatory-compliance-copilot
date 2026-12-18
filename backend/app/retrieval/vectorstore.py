@@ -13,6 +13,7 @@ Embeds in batches for rate-limit safety, retrying on 429s.
 
 import json
 import os
+import sys
 import time
 import warnings
 from pathlib import Path
@@ -29,6 +30,13 @@ PERSIST_DIR = ROOT / "data" / "vector_store"
 VECTORS_PATH = PERSIST_DIR / "vectors.npy"
 META_PATH = PERSIST_DIR / "meta.jsonl"
 COLLECTION_NAME = "compliance_circulars"  # kept for continuity, not used structurally
+MODEL_PATH = PERSIST_DIR / "embed_model.txt"  # which model built vectors.npy
+
+# nvidia/nemotron-3-embed-1b was retired on NVIDIA's API on 2026-11-23 (HTTP
+# 410). nemotron-3.5-embed-1b keeps the same text embedding space (its text
+# tower is the 3-embed-1b model, frozen) and adds image retrieval. Override
+# with NVIDIA_EMBED_MODEL if NVIDIA retires this one too.
+EMBED_MODEL = os.getenv("NVIDIA_EMBED_MODEL", "nvidia/nemotron-3.5-embed-1b")
 
 BATCH_SIZE = 15
 BATCH_PAUSE_SECONDS = 3
@@ -38,7 +46,7 @@ MAX_RETRIES_PER_BATCH = 5
 
 def get_embeddings():
     """NVIDIA NIM embedding model. Requires NVIDIA_API_KEY to be set."""
-    return NVIDIAEmbeddings(model="nvidia/nemotron-3-embed-1b")
+    return NVIDIAEmbeddings(model=EMBED_MODEL)
 
 
 def load_chunks_as_documents() -> list[Document]:
@@ -146,6 +154,7 @@ def build_vectorstore() -> SimpleVectorStore:
     vectors_arr = vectors_arr / norms  # normalize once, so query-time is a plain dot product
 
     np.save(VECTORS_PATH, vectors_arr)
+    MODEL_PATH.write_text(EMBED_MODEL, encoding="utf-8")
     with open(META_PATH, "w", encoding="utf-8") as f:
         for text, meta in zip(all_texts, all_metadatas):
             f.write(json.dumps({"text": text, "metadata": meta}, ensure_ascii=False) + "\n")
@@ -156,6 +165,14 @@ def build_vectorstore() -> SimpleVectorStore:
 
 def load_vectorstore() -> SimpleVectorStore:
     """Loads an existing index from disk (no re-embedding)."""
+    built_with = MODEL_PATH.read_text(encoding="utf-8").strip() if MODEL_PATH.exists() else "unknown (pre-2026-12 index)"
+    if built_with != EMBED_MODEL:
+        # Query and document vectors must come from the same embedding space.
+        print(
+            f"WARNING: vector index was built with {built_with} but queries use {EMBED_MODEL}. "
+            "Rebuild it: python backend/app/retrieval/vectorstore.py",
+            file=sys.stderr,
+        )
     vectors = np.load(VECTORS_PATH)
     texts, metadatas = [], []
     with open(META_PATH, encoding="utf-8") as f:

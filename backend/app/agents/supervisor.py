@@ -1,83 +1,61 @@
 """
-Supervisor Agent -- a deterministic planner: runs Retrieval -> Diff ->
-Impact -> Verifier for a fixed list of topics, then hands everything to the
-Report Agent. Kept simple on purpose; dynamic routing and checkpointing
-live in the LangGraph version (graph.py) instead.
+Supervisor -- the routing brain of the LangGraph pipeline (graph.py).
+
+Every worker node (process_topics, verify) hands control back to the
+supervisor node, and the supervisor decides what runs next by looking at
+the shared state. graph.py turns that decision into a conditional edge
+(`add_conditional_edges`), so the path through the graph is chosen at run
+time, not hard-wired.
+
+Routing rules (deterministic on purpose -- routing a regulated workflow with
+an LLM would make the path itself non-reproducible and hard to audit):
+
+1. Topics waiting to be processed            -> "process_topics"
+2. Raw findings not yet verified             -> "verify"
+3. A topic ended with ZERO verified findings, and the retry budget is not
+   spent                                     -> re-queue only those topics with
+                                                a wider retrieval window (k)
+                                                and go back to "process_topics"
+4. Otherwise                                 -> "report"
+
+Rule 3 is the self-correction loop: a topic with no verified finding almost
+always means retrieval missed the relevant clause (so the Impact Agent cited
+nothing usable and the Verifier dropped it). Retrying just those topics with
+k=20 instead of k=12 is cheap and bounded by MAX_RETRY_ROUNDS, so the graph
+can never loop forever.
+
+This module has no LLM or vector-store imports, so the routing logic is unit
+tested in isolation (backend/tests/test_supervisor.py).
 """
 
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "documents"))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "retrieval"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from parser import extract_text  # noqa: E402
-
-from diff_agent import DiffAgent
-from impact_agent import ImpactAgent
-from report_agent import compile_report
-from retrieval_agent import RetrievalAgent
-from verifier_agent import VerifierAgent
-
-TOPICS = [
-    "Default Loss Guarantee (DLG) cap and structure",
-    "Key Fact Statement (KFS) disclosure requirements",
-    "Cooling-off / look-up period for digital loans",
-    "Reporting to Central Information Management System (CIMS)",
-    "Grievance redressal and Lending Service Provider (LSP) responsibilities",
-    "Data collection, storage and consent requirements",
-]
+DEFAULT_K = 12
+RETRY_K = 20
+MAX_RETRY_ROUNDS = 1
 
 
-def run_full_analysis(circular_ref: str, policy_pdf_path: str) -> str:
-    print(f"Loading policy from {policy_pdf_path}...")
-    policy_text = extract_text(policy_pdf_path)
-    print(f"  {len(policy_text)} chars extracted")
-
-    retrieval = RetrievalAgent()
-    diff_agent = DiffAgent()
-    impact_agent = ImpactAgent()
-    verifier = VerifierAgent()
-
-    diffs = []
-    all_findings = []
-
-    for topic in TOPICS:
-        print(f"\n[{topic}]")
-        ctx = retrieval.get_context(topic)
-        print(f"  retrieved: {len(ctx['current'])} current, {len(ctx['repealed'])} repealed chunks")
-
-        d = diff_agent.diff(topic, ctx["current"], ctx["repealed"])
-        diffs.append(d)
-        print("  diff done")
-
-        findings = impact_agent.assess(topic, ctx["current"], policy_text)
-        print(f"  impact assessment: {len(findings)} raw finding(s)")
-        all_findings.extend(findings)
-
-    print(f"\nVerifying {len(all_findings)} total findings...")
-    verified = verifier.verify(all_findings)
-    dropped = len(all_findings) - len(verified)
-    print(f"  {len(verified)} verified, {dropped} dropped (ungrounded/uncited)")
-
-    report = compile_report(circular_ref, diffs, verified, dropped)
-    return report
+def weak_topics(topics: list[str], verified_findings: list[dict]) -> list[str]:
+    """Topics that ended up with no verified finding at all."""
+    covered = {f.get("topic") for f in verified_findings}
+    return [t for t in topics if t not in covered]
 
 
-if __name__ == "__main__":
-    from dotenv import load_dotenv
+def decide_next(state: dict) -> dict:
+    """Returns the state update for the supervisor node. Always contains
+    `next_step`; may also re-queue topics for a retry round."""
+    if state.get("pending_topics"):
+        return {"next_step": "process_topics"}
 
-    load_dotenv()
+    if state.get("unverified"):
+        return {"next_step": "verify"}
 
-    ROOT = Path(__file__).resolve().parents[3]
-    policy_path = ROOT / "data" / "policies" / "FinTrust_Digital_Lending_Policy_v2.1.pdf"
-    out_path = ROOT / "evals" / "phase5_sample_memo.md"
+    weak = weak_topics(state.get("topics", []), state.get("verified_findings", []))
+    retry_round = state.get("retry_round", 0)
+    if weak and retry_round < MAX_RETRY_ROUNDS:
+        return {
+            "next_step": "process_topics",
+            "pending_topics": weak,
+            "retrieval_k": RETRY_K,
+            "retry_round": retry_round + 1,
+        }
 
-    report = run_full_analysis("RBI/2025-26/36", str(policy_path))
-
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(report, encoding="utf-8")
-    print(f"\n\nReport saved -> {out_path}")
-    print("\n" + "=" * 60)
-    print(report)
+    return {"next_step": "report"}

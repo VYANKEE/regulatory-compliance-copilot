@@ -1,0 +1,11 @@
+# Minimal deps for CI: the tests exercise graph wiring, supervisor routing,
+# the MCP client over real stdio, guardrails and eval scoring -- none of them
+# call an LLM or load the embedding model, so the heavy runtime deps
+# (sentence-transformers/torch, NVIDIA, Gemini, pdfplumber) are not needed.
+langgraph
+langchain-core
+mcp[cli]
+pydantic-settings
+python-dotenv
+pytest
+ruff

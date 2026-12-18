@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     google_api_key: str = ""
     nvidia_api_key: str = ""
 
+    # --- Retrieval transport ---
+    # True: the Retrieval Agent calls the retrieval MCP server (stdio) for
+    # vector search. False: it queries the vector store in-process.
+    retrieval_via_mcp: bool = True
+
     # --- Database ---
     # Defaults to local sqlite so the app boots without Postgres (dev/test).
     # Production sets a real DATABASE_URL via .env.
