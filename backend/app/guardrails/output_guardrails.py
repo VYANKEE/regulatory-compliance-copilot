@@ -5,8 +5,10 @@ before a response leaves the API -- cheap, deterministic, non-LLM checks
 that act as a last safety net if the Verifier itself regresses.
 
 Checks:
-1. Every "Not Met"/"Partial" finding has a citation that really exists in
-   the corpus (re-verified independently here, not just trusted from upstream).
+1. Every finding has a citation that really exists in the corpus
+   (re-verified independently here, not just trusted from upstream). Only
+   exception: the "no current requirement found" placeholder, which has no
+   clause to cite and is never printed in the memo.
 2. No raw PII pattern (PAN/Aadhaar-shaped) leaks into the report.
 3. The report isn't empty or suspiciously short (a sign of upstream failure).
 """
@@ -25,6 +27,10 @@ PII_PATTERNS = {
 }
 
 MIN_REPORT_LENGTH = 50
+
+# The Impact Agent returns this placeholder when the RBI clauses say nothing
+# on a topic (see the prompt in impact_agent.py).
+NO_REQUIREMENT_MARKER = "no current requirement found"
 
 
 class OutputGuardrailViolation(Exception):
@@ -59,6 +65,16 @@ def _normalize_citation(citation: str) -> str:
     return re.sub(r"\s*\([^)]*\)\s*$", "", citation).strip()
 
 
+def _is_no_requirement_case(finding: dict) -> bool:
+    """True for the Impact Agent's "nothing applies on this topic" placeholder.
+    Only status "Met" counts: a "Not Met"/"Partial" finding claims a gap, so it
+    always needs a citation, whatever its text says."""
+    return (
+        finding.get("status") == "Met"
+        and NO_REQUIREMENT_MARKER in finding.get("requirement", "").lower()
+    )
+
+
 def check_citations_grounded(findings: list[dict]) -> list[str]:
     """Checks each finding's rbi_citation exists in the corpus. Returns the
     list of ungrounded citations (empty = all fine); the caller decides what to do."""
@@ -71,6 +87,8 @@ def check_citations_grounded(findings: list[dict]) -> list[str]:
     for finding in findings:
         citation = finding.get("rbi_citation", "")
         if not citation:
+            if _is_no_requirement_case(finding):
+                continue
             problems.append(f"missing citation: {finding.get('requirement', '?')}")
             continue
         if citation in valid_citations:

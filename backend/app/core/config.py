@@ -33,11 +33,18 @@ class Settings(BaseSettings):
     # --- LLM providers (Phase 3+) ---
     google_api_key: str = ""
     nvidia_api_key: str = ""
+    # Chat model for the Diff/Impact/Verifier/Follow-up agents.
+    # nvidia/nemotron-3-super-120b-a12b was retired on NVIDIA's hosted API
+    # (HTTP 410, 2026-10-03). Set NVIDIA_CHAT_MODEL to switch without a code change.
+    nvidia_chat_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 
     # --- Retrieval transport ---
     # True: the Retrieval Agent calls the retrieval MCP server (stdio) for
     # vector search. False: it queries the vector store in-process.
     retrieval_via_mcp: bool = True
+    # What to do when semantic search fails: "bm25" = keyword search over the
+    # same chunks (the memo says so), "none" = fail the run and let RQ retry.
+    retrieval_fallback: str = "bm25"
 
     # --- Database ---
     # Defaults to local sqlite so the app boots without Postgres (dev/test).
@@ -63,6 +70,13 @@ class Settings(BaseSettings):
     # Empty = spans are generated but not exported (no collector configured).
     otlp_endpoint: str = ""
     log_level: str = "INFO"
+
+    @property
+    def nvidia_chat_model_kwargs(self) -> dict:
+        """Turns reasoning off. The 3.5 models reason by default and ignore the
+        "detailed thinking off" system prompt; with it on, the long agent
+        prompts ran past the 120s request timeout."""
+        return {"chat_template_kwargs": {"enable_thinking": False}}
 
     @property
     def cors_origins_list(self) -> list[str]:

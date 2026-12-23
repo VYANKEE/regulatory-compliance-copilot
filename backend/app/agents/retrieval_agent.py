@@ -11,17 +11,30 @@ Two transports, same result:
 - Direct (RETRIEVAL_VIA_MCP=false): queries the vector store in-process.
   The MCP server itself always runs in this mode.
 
+If semantic search fails in either transport (NVIDIA's hosted embedding
+model goes DEGRADED, times out or is retired), it falls back to BM25 keyword
+search over the same chunks, and the memo says so. RETRIEVAL_FALLBACK=none
+turns that off.
+
 Uses plain dense similarity (not the hybrid+rerank pipeline) since hybrid
 measured lower on eval (82% -> 77%) -- a measured decision, not a default.
 """
 
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "retrieval"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.core.config import get_settings  # noqa: E402
+
+
+@lru_cache(maxsize=4)  # one index per k; the corpus is small and static
+def _bm25(k: int):
+    from bm25_retriever import build_bm25_retriever
+
+    return build_bm25_retriever(k=k)
 
 
 class RetrievalAgent:
@@ -47,7 +60,20 @@ class RetrievalAgent:
 
             self.store = load_vectorstore()
 
-    def _search(self, query: str, k: int):
+    def _search(self, query: str, k: int) -> tuple[list, str]:
+        """Returns (docs, mode), mode being "semantic" or "keyword"."""
+        try:
+            return self._semantic_search(query, k), "semantic"
+        except Exception as exc:
+            if get_settings().retrieval_fallback != "bm25":
+                raise
+            print(
+                f"[RetrievalAgent] WARNING: semantic search failed ({type(exc).__name__}: {str(exc)[:300]}); "
+                f"using BM25 keyword search for: {query}"
+            )
+            return _bm25(k).invoke(query), "keyword"
+
+    def _semantic_search(self, query: str, k: int):
         if self._mcp is not None:
             return self._mcp.search(query, k=k)
         return self.store.similarity_search(query, k=k)
@@ -55,10 +81,10 @@ class RetrievalAgent:
     def get_context(self, topic: str, k: int = 12) -> dict:
         """Fetches relevant chunks for a topic, split by status (current vs
         repealed circulars) -- the Diff Agent needs both."""
-        docs = self._search(topic, k)
+        docs, mode = self._search(topic, k)
         current = [d for d in docs if d.metadata.get("status") == "current"]
         repealed = [d for d in docs if d.metadata.get("status") == "repealed"]
-        return {"topic": topic, "current": current, "repealed": repealed}
+        return {"topic": topic, "current": current, "repealed": repealed, "retrieval_mode": mode}
 
 
 if __name__ == "__main__":

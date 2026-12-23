@@ -6,6 +6,9 @@ langgraph
 langchain-core
 mcp[cli]
 pydantic-settings
+sqlalchemy
+rq
+prometheus-client
 python-dotenv
 pytest
 ruff

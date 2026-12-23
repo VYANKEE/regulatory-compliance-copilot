@@ -61,6 +61,11 @@ def on_startup() -> None:
     # Dev convenience: auto-creates tables on sqlite/local Postgres.
     # Production should use Alembic migrations instead (see backend/alembic/).
     Base.metadata.create_all(bind=engine)
+    # The approve/ask routes resume the LangGraph run from its checkpoint;
+    # create the checkpointer before any request holds a DB session open.
+    import graph
+
+    graph.ensure_checkpointer()
     logger.info("startup_complete", extra={"environment": settings.environment})
 
 

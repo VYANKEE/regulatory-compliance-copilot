@@ -31,6 +31,27 @@ def test_made_up_citation_is_blocked():
     assert exc.value.code == "ungrounded_citation"
 
 
+def test_no_requirement_placeholder_needs_no_citation():
+    findings = [
+        {"requirement": "KFS", "status": "Partial", "rbi_citation": REAL_ID},
+        {"requirement": "(no current requirement found for this topic)", "status": "Met", "rbi_citation": ""},
+    ]
+    assert validate_report(LONG_REPORT, findings) == LONG_REPORT
+
+
+@pytest.mark.parametrize(
+    "finding",
+    [
+        {"requirement": "KFS must be given", "status": "Met", "rbi_citation": ""},
+        {"requirement": "(no current requirement found for this topic)", "status": "Not Met", "rbi_citation": ""},
+    ],
+)
+def test_other_findings_without_citation_are_still_blocked(finding):
+    with pytest.raises(OutputGuardrailViolation) as exc:
+        validate_report(LONG_REPORT, [finding])
+    assert exc.value.code == "ungrounded_citation"
+
+
 def test_short_report_is_blocked():
     with pytest.raises(OutputGuardrailViolation) as exc:
         validate_report("too short", [])

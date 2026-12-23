@@ -23,6 +23,8 @@ def run_analysis_job(thread_id: str, circular_ref: str, policy_pdf_path: str) ->
     from rq import get_current_job
 
     analyses_started_total.inc()
+    # Checkpointer first, DB session second (see graph.ensure_checkpointer).
+    graph_module.ensure_checkpointer()
     db = SessionLocal()
     try:
         thread = db.get(models.AnalysisThread, thread_id)

@@ -84,6 +84,7 @@ class AnalysisState(TypedDict):
     retry_round: int  # how many retry rounds the supervisor has spent
     unverified: list[dict]  # raw findings from the latest run, not yet verified
     next_step: str  # the supervisor's routing decision
+    keyword_topics: list[str]  # topics retrieved by the BM25 fallback, disclosed in the memo
 
 
 # Module-level singletons -- built once, not re-initialized on every node call.
@@ -128,10 +129,14 @@ def process_topics_node(state: AnalysisState) -> dict:
     round_label = f"retry round {state.get('retry_round', 0)}" if state.get("retry_round") else "first pass"
     print(f"\n[{_ts()}] Processing {total} topic(s) concurrently, k={k} ({round_label})...")
 
+    keyword_topics = set(state.get("keyword_topics", []))
+
     def _process_one(item: tuple[int, str]) -> tuple[int, dict, list[dict]]:
         idx, topic = item
         print(f"[{_ts()}] [Topic {idx + 1}/{total}] {topic} -- retrieving context...")
         ctx = retrieval.get_context(topic, k=k)
+        if ctx.get("retrieval_mode") == "keyword":
+            keyword_topics.add(topic)
         print(
             f"[{_ts()}] [Topic {idx + 1}/{total}]   retrieved: {len(ctx['current'])} current, "
             f"{len(ctx['repealed'])} repealed chunks -- calling LLM (diff + impact, in parallel)..."
@@ -166,6 +171,7 @@ def process_topics_node(state: AnalysisState) -> dict:
         "raw_findings": state.get("raw_findings", []) + new_findings,
         "unverified": new_findings,
         "pending_topics": [],
+        "keyword_topics": sorted(keyword_topics),
     }
 
 
@@ -202,7 +208,9 @@ def route_from_supervisor(state: AnalysisState) -> str:
 def report_node(state: AnalysisState) -> dict:
     print(f"[{_ts()}] Compiling report...")
     dropped = len(state["raw_findings"]) - len(state["verified_findings"])
-    report = compile_report(state["circular_ref"], state["diffs"], state["verified_findings"], dropped)
+    report = compile_report(
+        state["circular_ref"], state["diffs"], state["verified_findings"], dropped, state.get("keyword_topics", [])
+    )
     print(f"[{_ts()}] Report ready -- awaiting human approval.")
     return {"report": report, "approval_status": "pending"}
 
@@ -284,6 +292,18 @@ def _get_checkpointer():
     return _checkpointer
 
 
+def ensure_checkpointer() -> None:
+    """Creates the checkpointer (and, on Postgres, its tables) up front.
+
+    Call this at process start-up, before any request or job opens a DB
+    session. On a fresh database PostgresSaver.setup() runs
+    CREATE INDEX CONCURRENTLY, which waits for every open transaction in the
+    database to finish -- including a SQLAlchemy session the same process
+    still holds open. Done lazily inside a job, the first analysis on a new
+    database would wait on itself forever."""
+    _get_checkpointer()
+
+
 def build_graph():
     graph = StateGraph(AnalysisState)
     graph.add_node("supervisor", supervisor_node)
@@ -339,6 +359,7 @@ def start_analysis(circular_ref: str, policy_pdf_path: str, thread_id: str = "de
         "retry_round": 0,
         "unverified": [],
         "next_step": "",
+        "keyword_topics": [],
     }
     config = {"configurable": {"thread_id": thread_id}}
     result = app.invoke(initial_state, config=config)

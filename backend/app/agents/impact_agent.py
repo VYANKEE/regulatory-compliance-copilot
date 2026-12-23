@@ -9,6 +9,8 @@ import re
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_nvidia_ai_endpoints import ChatNVIDIA
 
+from app.core.config import get_settings
+
 from text_cleanup import clean_watermark_noise
 
 PROMPT = ChatPromptTemplate.from_messages(
@@ -120,7 +122,11 @@ class ImpactAgent:
         # there for the full reasoning) -- a truncated response here is
         # invalid JSON, not just messy, so it matters even more.
         self.llm = ChatNVIDIA(
-            model="nvidia/nemotron-3-super-120b-a12b", temperature=0, max_completion_tokens=16384, timeout=120
+            model=get_settings().nvidia_chat_model,
+            model_kwargs=get_settings().nvidia_chat_model_kwargs,
+            temperature=0,
+            max_completion_tokens=16384,
+            timeout=120,
         ).with_retry(
             wait_exponential_jitter=True,
             stop_after_attempt=3,

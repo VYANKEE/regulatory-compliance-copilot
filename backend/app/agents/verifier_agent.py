@@ -16,6 +16,8 @@ from pathlib import Path
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_nvidia_ai_endpoints import ChatNVIDIA
 
+from app.core.config import get_settings
+
 from text_cleanup import clean_watermark_noise
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -139,7 +141,11 @@ class VerifierAgent:
         # Gemini's free-tier quota first -- same NVIDIA NIM / token /
         # timeout tuning as DiffAgent.__init__ (see there for the full reasoning).
         self.llm = ChatNVIDIA(
-            model="nvidia/nemotron-3-super-120b-a12b", temperature=0, max_completion_tokens=16384, timeout=120
+            model=get_settings().nvidia_chat_model,
+            model_kwargs=get_settings().nvidia_chat_model_kwargs,
+            temperature=0,
+            max_completion_tokens=16384,
+            timeout=120,
         ).with_retry(
             wait_exponential_jitter=True,
             stop_after_attempt=3,
@@ -162,8 +168,10 @@ class VerifierAgent:
             preview = f.get("requirement", "")[:60]
 
             # "Met, no requirement found" case needs no citation -- passed through as-is.
+            # Status must be "Met": a claimed gap without a citation is always dropped.
+            # output_guardrails._is_no_requirement_case applies the same rule later.
             if not citation:
-                if "no current requirement found" in f.get("requirement", "").lower():
+                if f.get("status") == "Met" and "no current requirement found" in f.get("requirement", "").lower():
                     f["verified"] = True
                     f["verification_note"] = "no citation needed (no-requirement case)"
                     results.append((i, f))

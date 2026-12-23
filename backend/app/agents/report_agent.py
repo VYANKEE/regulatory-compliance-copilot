@@ -7,7 +7,13 @@ templating instead of generation means no new place for hallucination to sneak i
 from datetime import date
 
 
-def compile_report(circular_ref: str, diffs: list[dict], verified_findings: list[dict], dropped_count: int) -> str:
+def compile_report(
+    circular_ref: str,
+    diffs: list[dict],
+    verified_findings: list[dict],
+    dropped_count: int,
+    keyword_topics: list[str] | None = None,
+) -> str:
     lines = [
         f"# Compliance Impact Memo — {circular_ref}",
         f"*Generated: {date.today().isoformat()}*",
@@ -26,6 +32,13 @@ def compile_report(circular_ref: str, diffs: list[dict], verified_findings: list
         f"{dropped_count} unverifiable/ungrounded finding(s) were discarded by the Verifier Agent."
     )
     lines.append("")
+    if keyword_topics:
+        if len(keyword_topics) >= len(diffs):
+            scope = "this run"
+        else:
+            scope = f"these topics: {'; '.join(keyword_topics)}"
+        lines.append(f"*Note: semantic search was unavailable; keyword (BM25) retrieval was used for {scope}.*")
+        lines.append("")
 
     lines.append("## What Changed vs Previous Circulars")
     lines.append("")

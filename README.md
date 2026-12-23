@@ -62,7 +62,7 @@ The hybrid retriever was built and evaluated as a genuine attempt to improve ret
 - **Frontend**: React 19, TypeScript, Vite, Tailwind CSS, Framer Motion
 - **Observability**: OpenTelemetry, Prometheus, structured JSON logging
 - **Interop**: MCP server exposing retrieval and circular-diff tools; the Retrieval Agent consumes it over stdio (`RETRIEVAL_VIA_MCP=true`, default)
-- **CI**: GitHub Actions — lint + 24 pytest tests (supervisor routing, retry loop, HITL interrupt/resume, MCP client over real stdio, guardrails, eval scoring), no API keys needed
+- **CI**: GitHub Actions — lint + 39 pytest tests (supervisor routing, retry loop, HITL interrupt/resume, MCP client over real stdio, guardrails, eval scoring, job start-up order, retrieval fallback), no API keys needed
 
 ## Running locally
 

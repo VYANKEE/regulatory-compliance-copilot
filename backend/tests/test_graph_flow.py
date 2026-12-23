@@ -115,6 +115,36 @@ def test_resume_after_approval_runs_output_guardrail(fakes):
     assert not final["report"].startswith("[REPORT NOT APPROVED")
 
 
+def test_topic_with_no_requirement_does_not_block_approved_report(fakes, monkeypatch):
+    """Regression: one topic with nothing to cite used to block the whole memo
+    at the output guardrail, even after a human had approved it."""
+    _, _, impact, _ = fakes
+    normal_assess = impact.assess
+
+    def assess(topic, current, policy_text):
+        if topic != "KFS":
+            return normal_assess(topic, current, policy_text)
+        return [
+            {
+                "topic": topic,
+                "requirement": "(no current requirement found for this topic)",
+                "status": "Met",
+                "rbi_citation": "",
+                "explanation": "",
+                "suggested_policy_change": "",
+            }
+        ]
+
+    monkeypatch.setattr(impact, "assess", assess)
+    app = graph_module.build_graph()
+    config = {"configurable": {"thread_id": "t4"}}
+    app.invoke(initial_state(), config=config)
+
+    final = app.invoke(Command(resume={"status": "approved"}), config=config)
+    assert final["report"].startswith("# Compliance Impact Memo")
+    assert "no current requirement found" not in final["report"].lower()
+
+
 def test_rejection_withholds_the_report(fakes):
     app = graph_module.build_graph()
     config = {"configurable": {"thread_id": "t3"}}
